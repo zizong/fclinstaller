@@ -1,0 +1,9 @@
+build/
+out/
+dist/
+libs/
+*.keystore
+*.idsig
+*.part
+__pycache__/
+test/
