@@ -10,11 +10,11 @@
 
 ## 下载
 
-去本仓库的 [Releases](../../releases) 页面下载 `FCL-installer-vX.Y.apk`：
+去本仓库的 [Releases](https://github.com/zizong/fclinstaller/releases) 页面下载 `FCL-installer-vX.Y.apk`：
 
 ```
-直连：      https://github.com/<user>/<repo>/releases/download/v1.1/FCL-installer-v1.1.apk
-国内加速：  https://gh-proxy.com/https://github.com/<user>/<repo>/releases/download/v1.1/FCL-installer-v1.1.apk
+直连：      https://github.com/zizong/fclinstaller/releases/download/v1.1/FCL-installer-v1.1.apk
+国内加速：  https://gh-proxy.com/https://github.com/zizong/fclinstaller/releases/download/v1.1/FCL-installer-v1.1.apk
 ```
 
 安装时如果系统提示「未知来源 / Play Protect」，点“更多详情 → 仍然安装”即可（本 App 没上架应用商店，属正常现象）。
