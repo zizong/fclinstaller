@@ -6,6 +6,7 @@
 - 体积只有 ~25 KB，零第三方依赖（纯 Java + 系统 API，没有 AndroidX/Kotlin/OkHttp）
 - **支持断点续传**：下载中点「暂停」，之后点主按钮从断点继续（HTTP Range / 206）
 - 下载源：`gh-proxy.com` → `github.com/FCL-Team/FoldCraftLauncher`（自动取最新 Release）
+- **自检更新**：启动时读本仓库 Release 的 `latest.json`，有新版就在首页显示「发现新版本 vX.Y，点击更新」，下载更新包同样支持断点续传 + sha256 校验
 - 最低 Android 8.0（API 26），与 FCL 的要求一致
 
 ## 下载

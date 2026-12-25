@@ -48,11 +48,17 @@ public class MainActivity extends Activity {
     private static final String PROXY = "https://gh-proxy.com/";
     private static final String API_RELEASE = "https://api.github.com/repos/FCL-Team/FoldCraftLauncher/releases/latest";
     private static final String FALLBACK_VERSION = "1.3.5.4";
+    private static final String REPO = "zizong/fclinstaller";
+    private static final String LATEST_API = "https://api.github.com/repos/" + REPO + "/releases/latest";
     private static final String ACTION_RESULT = "com.zongzi.fclinstaller.INSTALL_RESULT";
 
     private TextView tvStatus, tvLog, tvInfo;
     private ProgressBar progress;
-    private Button btnMain, btnPause, btnOpen;
+    private Button btnMain, btnPause, btnOpen, btnUpdate;
+    private String updateVersion = null;
+    private String updateApkUrl = null;
+    private String updateSha = null;
+    private boolean installingSelf = false;
     private ScrollView logScroll;
     private LinearLayout root;
 
@@ -78,22 +84,36 @@ public class MainActivity extends Activity {
                     }
                 }
             } else if (status == PackageInstaller.STATUS_SUCCESS) {
-                log("✔ FCL 安装成功");
-                setStatus("安装成功，正在打开 FCL…");
                 busy = false;
-                refreshUi();
-                ui.postDelayed(new Runnable() {
-                    public void run() { launchFcl(); }
-                }, 900);
+                if (installingSelf) {
+                    installingSelf = false;
+                    log("✔ 已更新到 v" + updateVersion);
+                    setStatus("更新完成，正在重新打开 App…");
+                    updateApkUrl = null;
+                    updateVersion = null;
+                    refreshUi();
+                    ui.postDelayed(new Runnable() {
+                        public void run() { relaunchSelf(); }
+                    }, 700);
+                } else {
+                    log("✔ FCL 安装成功");
+                    setStatus("安装成功，正在打开 FCL…");
+                    refreshUi();
+                    ui.postDelayed(new Runnable() {
+                        public void run() { launchFcl(); }
+                    }, 900);
+                }
             } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
                 log("× 你取消了安装（可以再点一次按钮）");
                 setStatus("已取消安装");
+                installingSelf = false;
                 busy = false;
                 refreshUi();
             } else {
                 String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
                 log("× 安装失败 status=" + status + " msg=" + msg);
                 setStatus("安装失败，请重试");
+                installingSelf = false;
                 busy = false;
                 refreshUi();
             }
@@ -108,6 +128,7 @@ public class MainActivity extends Activity {
         log("设备 ABI: " + abiSuffix());
         log("FCL 包名: " + PKG_FCL);
         refreshUi();
+        checkUpdate();
     }
 
     @Override
@@ -259,6 +280,17 @@ public class MainActivity extends Activity {
         root.addView(progress);
         root.addView(tvInfo);
         root.addView(row);
+
+        btnUpdate = new Button(this);
+        btnUpdate.setText("发现新版本");
+        btnUpdate.setVisibility(View.GONE);
+        btnUpdate.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { startSelfUpdate(); }
+        });
+        LinearLayout.LayoutParams lpUpd = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lpUpd.topMargin = dp(6);
+        root.addView(btnUpdate, lpUpd);
         root.addView(hint);
         root.addView(logTitle);
         root.addView(logScroll, lpLog);
@@ -294,6 +326,14 @@ public class MainActivity extends Activity {
 
         btnPause.setVisibility(downloading ? View.VISIBLE : View.GONE);
         btnPause.setEnabled(downloading);
+
+        if (btnUpdate != null && updateApkUrl != null) {
+            btnUpdate.setVisibility(View.VISIBLE);
+            btnUpdate.setEnabled(!busy);
+            btnUpdate.setText(installingSelf && downloading
+                    ? "正在下载更新…"
+                    : "发现新版本 v" + updateVersion + "，点击更新");
+        }
 
         if (downloading) {
             btnMain.setEnabled(false);
@@ -749,4 +789,210 @@ public class MainActivity extends Activity {
             return "n/a";
         }
     }
+    // ───────────────────────── 自检更新 ─────────────────────────
+
+    private int localVersionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private String localVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    private String readAll(InputStream in) throws Exception {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+        in.close();
+        return bo.toString("UTF-8");
+    }
+
+    /** 启动时异步检查本 App 是否有新版本（读本仓库 Release：latest.json + FCL-installer-*.apk） */
+    private void checkUpdate() {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    HttpURLConnection c = open(PROXY + LATEST_API);
+                    c.setRequestProperty("Accept", "application/vnd.github+json");
+                    if (c.getResponseCode() != 200) return;
+                    JSONObject o = new JSONObject(readAll(c.getInputStream()));
+                    c.disconnect();
+
+                    String tag = o.optString("tag_name", "");
+                    JSONArray assets = o.optJSONArray("assets");
+                    String apkUrl = null;
+                    String manifestUrl = null;
+                    if (assets != null) {
+                        for (int i = 0; i < assets.length(); i++) {
+                            JSONObject a = assets.getJSONObject(i);
+                            String nm = a.optString("name");
+                            String u = a.optString("browser_download_url");
+                            if (nm.startsWith("FCL-installer") && nm.endsWith(".apk")) apkUrl = u;
+                            else if ("latest.json".equals(nm)) manifestUrl = u;
+                        }
+                    }
+                    if (apkUrl == null) return;
+
+                    int remoteCode = -1;
+                    String ver = tag.startsWith("v") ? tag.substring(1) : tag;
+                    String sha = null;
+                    if (manifestUrl != null) {
+                        HttpURLConnection m = open(PROXY + manifestUrl);
+                        if (m.getResponseCode() == 200) {
+                            JSONObject mo = new JSONObject(readAll(m.getInputStream()));
+                            remoteCode = mo.optInt("versionCode", -1);
+                            ver = mo.optString("version", ver);
+                            sha = mo.optString("sha256", null);
+                        }
+                        m.disconnect();
+                    }
+                    log("检查更新: 远端 v" + ver + "(code=" + remoteCode + ") / 本地 v"
+                            + localVersionName() + "(code=" + localVersionCode() + ")");
+
+                    if (remoteCode > localVersionCode()) {
+                        updateVersion = ver;
+                        updateApkUrl = PROXY + apkUrl;
+                        updateSha = sha;
+                        ui.post(new Runnable() {
+                            public void run() { refreshUi(); }
+                        });
+                        log("发现新版本 v" + ver + "，点上方按钮更新");
+                    }
+                } catch (Exception ignored) { }
+            }
+        }).start();
+    }
+
+    private void startSelfUpdate() {
+        if (busy || updateApkUrl == null) return;
+        busy = true;
+        downloading = true;
+        stopRequested = false;
+        installingSelf = true;
+        refreshUi();
+        setStatus("正在下载新版本 v" + updateVersion + "…");
+        new Thread(new Runnable() {
+            public void run() { runSelfUpdate(); }
+        }).start();
+    }
+
+    /** 下载更新包（支持断点续传 + sha256 校验）→ 交系统安装 */
+    private void runSelfUpdate() {
+        File dir = apkFile().getParentFile();
+        final File tmp = new File(dir, "installer-new.apk");
+        File part = new File(dir, "installer-new.apk.part");
+        try {
+            long existing = part.exists() ? part.length() : 0;
+            HttpURLConnection c = open(updateApkUrl);
+            if (existing > 0) c.setRequestProperty("Range", "bytes=" + existing + "-");
+            int code = c.getResponseCode();
+            boolean append;
+            long total;
+            if (existing > 0 && code == 206) {
+                append = true;
+                total = parseContentRangeTotal(c.getHeaderField("Content-Range"));
+                log("更新包支持续传: 从 " + mb(existing) + " MB 继续");
+            } else if (code == 200) {
+                existing = 0;
+                append = false;
+                total = c.getContentLengthLong();
+            } else if (code == 416) {
+                c.disconnect();
+                part.delete();
+                runSelfUpdate();
+                return;
+            } else {
+                c.disconnect();
+                throw new IllegalStateException("HTTP " + code);
+            }
+
+            InputStream in = c.getInputStream();
+            FileOutputStream out = new FileOutputStream(part, append);
+            byte[] buf = new byte[65536];
+            long done = existing;
+            long lastPost = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                if (stopRequested) {
+                    out.flush();
+                    out.close();
+                    in.close();
+                    c.disconnect();
+                    ui.post(new Runnable() {
+                        public void run() {
+                            busy = false;
+                            downloading = false;
+                            installingSelf = false;
+                            refreshUi();
+                            setStatus("已暂停更新下载");
+                            log("■ 更新下载已暂停（已保留断点，再点更新按钮继续）");
+                        }
+                    });
+                    return;
+                }
+                out.write(buf, 0, n);
+                done += n;
+                if (done - lastPost > 256 * 1024) {
+                    lastPost = done;
+                    postProgress(done, total);
+                }
+            }
+            out.flush();
+            out.close();
+            in.close();
+            c.disconnect();
+            postProgress(done, total);
+
+            if (!part.renameTo(tmp)) throw new IllegalStateException("无法保存更新包");
+            if (updateSha != null) {
+                if (!updateSha.equalsIgnoreCase(sha256(tmp))) {
+                    tmp.delete();
+                    throw new IllegalStateException("更新包 sha256 校验失败");
+                }
+                log("✔ 更新包 sha256 校验通过");
+            }
+            PackageInfo pi = archiveInfo(tmp);
+            if (pi == null || !getPackageName().equals(pi.packageName)) {
+                tmp.delete();
+                throw new IllegalStateException("更新包不是本 App");
+            }
+            ui.post(new Runnable() {
+                public void run() {
+                    setStatus("下载完成，正在打开系统安装界面…");
+                    progress.setProgress(100);
+                    beginInstall(tmp);
+                }
+            });
+        } catch (final Exception e) {
+            ui.post(new Runnable() {
+                public void run() {
+                    busy = false;
+                    downloading = false;
+                    installingSelf = false;
+                    refreshUi();
+                    setStatus("更新失败，请重试");
+                    log("× 更新失败: " + e.toString());
+                }
+            });
+        }
+    }
+
+    private void relaunchSelf() {
+        Intent i = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (i != null) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(i);
+        }
+        finish();
+    }
+
 }
