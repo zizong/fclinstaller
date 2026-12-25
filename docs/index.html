@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FCL 一键安装器 · 下载</title>
+<!-- 没有 JS 时的兜底：8 秒后跳转到当前最新版 -->
+<meta http-equiv="refresh" content="8;url=https://gh-proxy.com/https://github.com/zizong/fclinstaller/releases/download/v1.2/FCL-installer-v1.2.apk">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font:15px/1.6 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+         background:#f5f6f8; color:#111; }
+  .card { width:min(92vw,420px); padding:28px 24px; border-radius:18px; background:#fff;
+          box-shadow:0 10px 30px rgba(0,0,0,.08); text-align:center; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  p { margin:8px 0; color:#666; }
+  .btn { display:block; margin:18px 0 10px; padding:14px; border-radius:12px;
+         background:#1565c0; color:#fff; text-decoration:none; font-size:17px; font-weight:600; }
+  .btn:active { opacity:.85; }
+  .sub { font-size:13px; }
+  a { color:#1565c0; }
+  @media (prefers-color-scheme:dark) {
+    body { background:#121417; color:#e8eaed; }
+    .card { background:#1c1f24; box-shadow:none; }
+    p { color:#9aa0a6; }
+    a { color:#8ab4f8; }
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>FCL 一键安装器</h1>
+    <p id="tip">正在获取最新版本…</p>
+    <a class="btn" id="download"
+       href="https://gh-proxy.com/https://github.com/zizong/fclinstaller/releases/download/v1.2/FCL-installer-v1.2.apk">没自动开始？点这里下载</a>
+    <p class="sub">来源：<a href="https://github.com/zizong/fclinstaller/releases" target="_blank" rel="noopener">github.com/zizong/fclinstaller</a></p>
+    <p class="sub">加速没反应？<a id="direct" href="https://github.com/zizong/fclinstaller/releases/latest" target="_blank" rel="noopener">走 GitHub 直连</a></p>
+  </div>
+
+<script>
+(function () {
+  var REPO = 'zizong/fclinstaller';
+  var PROXY = 'https://gh-proxy.com/';
+  var FALLBACK = 'https://gh-proxy.com/https://github.com/zizong/fclinstaller/releases/download/v1.2/FCL-installer-v1.2.apk';
+  var tip = document.getElementById('tip');
+  var btn = document.getElementById('download');
+
+  function go(url, tag) {
+    btn.href = url;
+    if (tag) tip.textContent = '最新版本 v' + tag + '，正在跳转…';
+    var m = document.querySelector('meta[http-equiv="refresh"]');
+    if (m) m.parentNode.removeChild(m);      // 防止 JS 已跳转后 meta 再跳一次
+    setTimeout(function () { location.replace(url); }, 500);
+  }
+
+  function fromApi(api) {
+    return fetch(api, { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (r) { if (!r.ok) throw 0; return r.json(); })
+      .then(function (d) {
+        var as = d.assets || [], apk = null;
+        for (var i = 0; i < as.length; i++) {
+          if (/^FCL-installer.*\.apk$/.test(as[i].name)) { apk = as[i]; break; }
+        }
+        if (!apk) throw 0;
+        return { url: PROXY + apk.browser_download_url, tag: (d.tag_name || '').replace(/^v/, '') };
+      });
+  }
+
+  fromApi(PROXY + 'https://api.github.com/repos/' + REPO + '/releases/latest')
+    .catch(function () { return fromApi('https://api.github.com/repos/' + REPO + '/releases/latest'); })
+    .then(function (r) { go(r.url, r.tag); })
+    .catch(function () { go(FALLBACK, '1.2'); });
+})();
+</script>
+</body>
+</html>
