@@ -80,3 +80,12 @@ Actions 会自动编出 APK 并创建 Release，同时在 job summary 里打印�
 - **MC 游戏文件**：本 App 不下载任何 Minecraft 本体，版本/模组都由 FCL 从官方渠道下载，账号自己登录
 - **下载源**：只信任 `github.com/FCL-Team/FoldCraftLauncher` 的 Release；第三方站点（如 fclstart.cn、fclmc.cn）是被官方点名的仿冒站，别用
 - 系统弹安装确认是 Android 的硬性限制，普通应用无法静默安装
+
+
+## 许可协议
+
+本项目以 **GPL-3.0-or-later** 发布，完整条款见 [LICENSE](LICENSE)。
+
+- 本仓库只是一个「下载并安装 FCL 官方 Release」的安装器，**不包含也不修改 FCL 的任何代码或资源**；FCL 本身同样以 GPL-3.0 发布（[FCL-Team/FoldCraftLauncher](https://github.com/FCL-Team/FoldCraftLauncher)）
+- 你可以自由使用、修改、再分发本项目；**再分发（含修改版）时请同样以 GPL 开源并提供源码**
+- 通过 Release 分发的 APK 受同一许可证约束，源码即本仓库；GPL 不禁止收费，但收费分发同样必须提供源码与许可证文本

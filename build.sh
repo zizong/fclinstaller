@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # FCL 一键安装器 —— 从源码到签名 APK 的完整构建脚本
 # 依赖: openjdk-17+, aapt, zipalign, apksigner, curl
 # 环境变量（都可选）: KS=签名文件 KS_PASS=密码 KS_ALIAS=别名 KEY_PASS=key密码
